@@ -1,0 +1,46 @@
+# 钉钉门店排班服务配置模板
+# 复制为 config.yaml 并填入真实值，或使用 .env 环境变量（docker-compose 推荐）
+
+# 钉钉应用凭证
+app_key: "your_app_key"
+app_secret: "your_app_secret"
+
+# 事件订阅回调加解密参数
+token: ""
+aes_key: ""
+app_id: "e549c77c-9d18-4c37-9d8c-92acf287ceba"
+
+# 门店名（核心，必填）
+# 程序会根据门店名自动解析：部门ID、考勤组ID、班次ID、操作人ID
+# 例如：store_name: "南京路店"
+store_name: ""
+
+# 以下为手动覆盖项（可选，留空则自动解析）
+op_user_id: ""
+store_dept_id: 0
+attendance_group_id: 0
+
+# 班次映射（可选，留空 shift_id 则自动解析）
+shifts:
+  早班:
+    shift_id: 0
+    time: "09:00-17:00"
+  晚班:
+    shift_id: 0
+    time: "14:00-22:00"
+  全天班:
+    shift_id: 0
+    time: "09:00-21:00"
+  休息:
+    shift_id: 1
+    is_rest: true
+
+# 排班周期（留空则默认从明天开始排 7 天）
+schedule_start: ""
+schedule_days: 7
+
+# 听记转写等待时间（秒），会议结束后听记生成需时间
+transcribe_wait_seconds: 60
+
+# 日志级别
+log_level: "INFO"
