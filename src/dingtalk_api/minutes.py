@@ -4,7 +4,7 @@ import requests
 
 
 class MinutesAPI:
-    """AI 听记（钉钉会议记录）"""
+    """AI 听记（钉钉会议闪记）"""
 
     def __init__(self, token_manager):
         self.tm = token_manager
@@ -23,35 +23,41 @@ class MinutesAPI:
         resp = requests.get(url, headers=headers, params=params, timeout=10).json()
         return resp.get("result", [])
 
-    def get_transcription(self, task_id: str) -> list:
-        """获取转写原文（自动翻页），返回段落列表"""
+    def get_transcription(self, conference_id: str, union_id: str = "") -> list:
+        """获取会议云录制转写文本（自动翻页），返回段落列表。
+
+        接口: GET /v1.0/conference/videoConferences/{conferenceId}/cloudRecords/getTexts
+        需「视频会议信息读权限」，paragraphList 每项含 nickName（发言人昵称）。
+        """
         token = self.tm.get_token()
-        url = f"https://api.dingtalk.com/v1.0/minutes/{task_id}/transcription"
+        url = f"https://api.dingtalk.com/v1.0/conference/videoConferences/{conference_id}/cloudRecords/getTexts"
         headers = {"x-acs-dingtalk-access-token": token}
+        params = {"maxResults": 2000}
+        if union_id:
+            params["unionId"] = union_id
 
         all_paragraphs = []
         next_token = None
         while True:
-            params = {"maxResults": 50}
-            if next_token:
+            if next_token is not None:
                 params["nextToken"] = next_token
             resp = requests.get(url, headers=headers, params=params, timeout=10).json()
-            all_paragraphs.extend(resp.get("paragraphs", []))
-            next_token = resp.get("nextToken")
-            if not next_token:
+            if isinstance(resp, dict) and resp.get("code"):
+                raise RuntimeError(f"获取会议转写失败: {resp}")
+            all_paragraphs.extend(resp.get("paragraphList", []))
+            if not resp.get("hasMore") or resp.get("nextToken") is None:
                 break
+            next_token = resp.get("nextToken")
         return all_paragraphs
 
-    def extract_speakers(self, task_id: str) -> list:
-        """从转写中提取所有已识别发言人姓名（去重、排除匿名编号）"""
-        paragraphs = self.get_transcription(task_id)
+    def extract_speakers(self, conference_id: str, union_id: str = "") -> list:
+        """从会议转写中提取所有发言人昵称（去重）"""
+        paragraphs = self.get_transcription(conference_id, union_id)
         speakers = []
         seen = set()
         for p in paragraphs:
-            name = (p.get("speakerName") or "").strip()
+            name = (p.get("nickName") or "").strip()
             if not name or name in seen:
-                continue
-            if name.startswith("发言人"):
                 continue
             speakers.append(name)
             seen.add(name)

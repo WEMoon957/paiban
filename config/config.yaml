@@ -2,10 +2,11 @@
 # 复制为 config.yaml 并填入真实值，或使用 .env 环境变量（docker-compose 推荐）
 
 # 钉钉应用凭证
-app_key: "your_app_key"
-app_secret: "your_app_secret"
+app_key: "dingv7kwz4bbg0b2mvwr"
+app_secret: "faneb0xJpg7sdwMKSbIy_lhEFNewgYaZ5HifZ66lpHX1NlJUMXtXrCUMqmyqp1uP"
 
-# 事件订阅回调加解密参数
+# 事件订阅参数：本服务使用 Stream 模式（长连接），无需公网 IP / 回调地址。
+# 以下 token / aes_key / app_id 仅在 HTTP 回调模式下需要，Stream 模式可留空。
 token: ""
 aes_key: ""
 app_id: "e549c77c-9d18-4c37-9d8c-92acf287ceba"
@@ -13,7 +14,7 @@ app_id: "e549c77c-9d18-4c37-9d8c-92acf287ceba"
 # 门店名（核心，必填）
 # 程序会根据门店名自动解析：部门ID、考勤组ID、班次ID、操作人ID
 # 例如：store_name: "南京路店"
-store_name: ""
+store_name: "核算中心"
 
 # 以下为手动覆盖项（可选，留空则自动解析）
 op_user_id: ""

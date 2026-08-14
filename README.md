@@ -6,8 +6,8 @@
 
 ```
 钉钉会议结束 → AI听记生成完成
-    ↓ 事件回调
-本服务接收回调
+    ↓ Stream 事件推送（长连接，钉钉主动连接本服务）
+本服务接收事件
     ↓ 自动排班
 ① 提取参会人员（AI听记转写发言人）
 ② 匹配职务（通讯录）
@@ -75,11 +75,11 @@ docker compose up -d --build  # 构建并启动
 
 | 变量 | 必填 | 说明 |
 |------|:----:|------|
-| `DINGTALK_APP_KEY` | ✅ | 应用 AppKey |
-| `DINGTALK_APP_SECRET` | ✅ | 应用 AppSecret |
-| `DINGTALK_TOKEN` | ✅ | 事件订阅签名 token |
-| `DINGTALK_AES_KEY` | ✅ | 事件订阅加密 aes_key（43位） |
-| `DINGTALK_APP_ID` | ✅ | 事件订阅加解密 app_id |
+| `DINGTALK_APP_KEY` | ✅ | 应用 AppKey（Stream 连接凭证） |
+| `DINGTALK_APP_SECRET` | ✅ | 应用 AppSecret（Stream 连接凭证） |
+| `DINGTALK_TOKEN` | — | 仅 HTTP 回调模式需要，Stream 模式可留空 |
+| `DINGTALK_AES_KEY` | — | 仅 HTTP 回调模式需要，Stream 模式可留空 |
+| `DINGTALK_APP_ID` | — | 仅 HTTP 回调模式需要，Stream 模式可留空 |
 | `STORE_NAME` | ✅ | **门店名**（自动解析部门/考勤组/班次/操作人） |
 | `SCHEDULE_START` | — | 排班开始日期（留空默认明天） |
 | `SCHEDULE_DAYS` | — | 排班天数（默认 7） |
@@ -87,16 +87,16 @@ docker compose up -d --build  # 构建并启动
 
 > **自动解析**：只需填 `STORE_NAME`（门店名），程序会自动解析部门ID、考勤组ID、班次ID、操作人ID，无需手动查钉钉后台。
 
-## 配置钉钉事件订阅
+## 配置钉钉事件订阅（Stream 模式）
 
-部署成功后，将回调地址配置到钉钉：
+本服务使用钉钉 **Stream 模式**（长连接）接收事件，无需公网 IP、无需配置回调地址、无需回调加解密。
 
-1. 进入应用 → 开发管理 → 事件订阅
-2. 回调地址填：`http://<你的公网IP>:8080/dingtalk/callback`
+1. 进入钉钉开放平台 → 你的应用 → 开发管理 → 事件订阅
+2. 事件订阅方式选择 **Stream 模式**
 3. 订阅事件：`meeting_complete`（会议结束）、`minutes_completed`（听记生成完成）
-4. 保存
+4. 保存后，本服务启动时会主动建立长连接接收事件
 
-> **注意**：钉钉回调需要公网可访问的地址。生产环境建议配置 HTTPS（可用 nginx 反向代理 + Let's Encrypt 证书），并实现回调加解密（见 `src/server.py` 中的 TODO 注释）。
+> **注意**：应用必须已在钉钉开放平台启用 Stream 模式并完成权限申请，否则长连接建立失败，可在日志中看到 `open connection failed` 提示。
 
 ## 验证部署
 
@@ -124,7 +124,8 @@ dingtalk-scheduling/
 ├── config/
 │   └── config.yaml         # 配置文件（非 docker 运行时使用）
 ├── src/
-│   ├── server.py           # FastAPI 服务 + 事件回调
+│   ├── server.py           # FastAPI 服务 + Stream 事件订阅启动
+│   ├── stream_client.py    # 钉钉 Stream 模式客户端（长连接订阅事件）
 │   ├── config.py           # 配置加载
 │   ├── dingtalk_api/
 │   │   ├── token.py        # access_token 管理
@@ -155,5 +156,5 @@ dingtalk-scheduling/
 1. **排班写入后钉钉自动生效**：员工在钉钉考勤中可见排班，按排班打卡，考勤数据自动汇总
 2. **听记生成延迟**：会议结束后 AI 听记转写需 1-5 分钟，代码默认等待 60 秒
 3. **排班制考勤组**：必须是「排班制」类型，固定班制无法写入排班
-4. **回调加解密**：已实现钉钉回调 AES-256-CBC 加解密 + SHA1 签名校验，需在 `.env` 填入 `token`、`aes_key`、`app_id`
+4. **Stream 模式**：事件通过长连接推送，无需公网 IP / 回调地址；仅需在钉钉开放平台将事件订阅切换为 Stream 模式并订阅会议/听记事件
 5. **接口调用量**：钉钉标准版接口约 1 万次/月，排班写入会消耗调用量，量大建议升级专业版

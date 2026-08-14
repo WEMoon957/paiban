@@ -73,6 +73,11 @@ class ConfigResolver:
             or (g.get("group_name") or "") in store_name
         ]
 
+        # 名称匹配失败时，若只有一个考勤组则直接采用（小企业/单考勤组场景）
+        if not matched and len(groups) == 1:
+            logger.info("门店名未匹配考勤组，采用唯一考勤组: %s", groups[0].get("group_name"))
+            matched = groups
+
         if not matched:
             names = [g.get("group_name") for g in groups]
             raise RuntimeError(
@@ -139,10 +144,14 @@ class ConfigResolver:
 
     @staticmethod
     def _match_shift(candidates: dict, *keywords: str) -> int:
-        """按关键词匹配班次 ID"""
+        """按关键词匹配班次 ID；匹配不到且仅一个班次时回退到唯一班次"""
         for name, cid in candidates.items():
             if any(kw in name for kw in keywords):
                 return cid
+        if len(candidates) == 1:
+            cid = next(iter(candidates.values()))
+            logger.info("未匹配「%s」班次，回退到唯一班次 id=%s", keywords[0], cid)
+            return cid
         raise RuntimeError(
             f"未找到匹配「{keywords[0]}」的班次，现有班次: {list(candidates.keys())}"
         )

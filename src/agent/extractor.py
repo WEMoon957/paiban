@@ -10,13 +10,13 @@ class StaffExtractor:
         self.minutes_api = minutes_api
         self.contact_api = contact_api
 
-    def extract(self, task_id: str, dept_id: int) -> list:
+    def extract(self, conference_id: str, dept_id: int) -> list:
         """
-        从指定会议记录提取人员，并匹配门店部门中的职务。
+        从指定会议转写提取人员，并匹配门店部门中的职务。
         返回: [{"user_id", "name", "title"}, ...]
         """
-        # 1. 提取发言人姓名
-        speakers = self.minutes_api.extract_speakers(task_id)
+        # 1. 提取发言人昵称
+        speakers = self.minutes_api.extract_speakers(conference_id)
 
         # 2. 获取门店部门全员（含职务）
         dept_members = self.contact_api.get_dept_members(dept_id)
