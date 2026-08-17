@@ -48,9 +48,10 @@ prepare_env() {
         echo ""
         echo "  DINGTALK_APP_KEY      钉钉应用 AppKey"
         echo "  DINGTALK_APP_SECRET   钉钉应用 AppSecret"
-        echo "  DINGTALK_TOKEN        事件订阅签名 token"
-        echo "  DINGTALK_AES_KEY      事件订阅加密 aes_key（43位）"
         echo "  STORE_NAME            门店名（用于自动解析部门/考勤组/班次）"
+        echo ""
+        echo "  可选（本服务默认 Stream 模式，无需回调加解密参数）："
+        echo "    DINGTALK_TOKEN / DINGTALK_AES_KEY 仅 HTTP 回调模式需要"
         echo ""
         echo "  编辑命令: vim .env"
         exit 1
@@ -78,11 +79,9 @@ check_required() {
 
     check_var "DINGTALK_APP_KEY"
     check_var "DINGTALK_APP_SECRET"
-    check_var "DINGTALK_TOKEN"
-    check_var "DINGTALK_AES_KEY"
     check_var "STORE_NAME"
 
-    # aes_key 长度校验（标准 43 位）
+    # aes_key 长度校验（标准 43 位，仅 HTTP 回调模式填写时校验）
     local aes_key
     aes_key=$(grep -E "^DINGTALK_AES_KEY=" .env | head -n1 | cut -d'=' -f2- | tr -d '"' | tr -d "'" | xargs)
     if [ -n "$aes_key" ] && [ "${#aes_key}" -ne 43 ]; then
@@ -121,11 +120,10 @@ health_check() {
             echo ""
             echo "  ┌─────────────────────────────────────────────┐"
             echo "  │  健康检查  http://localhost:8080/health      │"
-            echo "  │  回调地址  http://<公网IP>:8080/dingtalk/callback │"
-            echo "  │  手动触发  POST http://localhost:8080/trigger/<taskId> │"
+            echo "  │  手动触发  POST http://localhost:8080/trigger/<conferenceId> │"
             echo "  └─────────────────────────────────────────────┘"
             echo ""
-            info "请在钉钉开放平台「事件订阅」配置回调地址"
+            info "本服务使用 Stream 模式，无需回调地址；请在钉钉开放平台将事件订阅切换为 Stream 模式并订阅会议/听记事件"
             return 0
         fi
         retry=$((retry + 1))

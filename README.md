@@ -83,7 +83,12 @@ docker compose up -d --build  # 构建并启动
 | `STORE_NAME` | ✅ | **门店名**（自动解析部门/考勤组/班次/操作人） |
 | `SCHEDULE_START` | — | 排班开始日期（留空默认明天） |
 | `SCHEDULE_DAYS` | — | 排班天数（默认 7） |
+| `TRANSCRIBE_WAIT_SECONDS` | — | 会议结束后听记转写等待时间（秒，默认 60） |
+| `MAX_CONCURRENT_SCHEDULES` | — | 并发排班任务上限（默认 3，多会议同时结束时排队） |
+| `API_TOKEN` | — | 手动触发接口鉴权令牌（公网部署务必设置） |
 | `OP_USER_ID` 等 | — | 手动覆盖项，留空则自动解析 |
+
+> **密钥安全**：`AppKey/AppSecret` 只从环境变量（`.env`）注入，仓库内 `config/config.yaml` 仅存占位符。请勿将密钥写入任何提交到版本库的文件。
 
 > **自动解析**：只需填 `STORE_NAME`（门店名），程序会自动解析部门ID、考勤组ID、班次ID、操作人ID，无需手动查钉钉后台。
 

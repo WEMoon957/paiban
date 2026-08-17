@@ -1,15 +1,16 @@
 # 钉钉门店排班服务配置模板
-# 复制为 config.yaml 并填入真实值，或使用 .env 环境变量（docker-compose 推荐）
+# ⚠️ 切勿在本文件写入真实密钥（AppKey/AppSecret），请通过 .env 环境变量注入。
+# 环境变量优先于本文件；本文件仅作为非 docker 本地运行时的兜底默认值。
 
-# 钉钉应用凭证
-app_key: "dingv7kwz4bbg0b2mvwr"
-app_secret: "faneb0xJpg7sdwMKSbIy_lhEFNewgYaZ5HifZ66lpHX1NlJUMXtXrCUMqmyqp1uP"
+# 钉钉应用凭证（留空，从环境变量 DINGTALK_APP_KEY / DINGTALK_APP_SECRET 读取）
+app_key: ""
+app_secret: ""
 
 # 事件订阅参数：本服务使用 Stream 模式（长连接），无需公网 IP / 回调地址。
 # 以下 token / aes_key / app_id 仅在 HTTP 回调模式下需要，Stream 模式可留空。
 token: ""
 aes_key: ""
-app_id: "e549c77c-9d18-4c37-9d8c-92acf287ceba"
+app_id: ""
 
 # 门店名（核心，必填）
 # 程序会根据门店名自动解析：部门ID、考勤组ID、班次ID、操作人ID
@@ -42,6 +43,12 @@ schedule_days: 7
 
 # 听记转写等待时间（秒），会议结束后听记生成需时间
 transcribe_wait_seconds: 60
+
+# 并发排班任务上限（多个会议同时结束时排队执行）
+max_concurrent_schedules: 3
+
+# 手动触发接口鉴权令牌（留空则禁用鉴权，公网环境务必设置）
+api_token: ""
 
 # 日志级别
 log_level: "INFO"

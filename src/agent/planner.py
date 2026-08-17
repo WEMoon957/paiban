@@ -1,6 +1,10 @@
 # -*- coding: utf-8 -*-
-"""Agent: 排班决策引擎"""
+"""Agent: 排班决策引擎。"""
+from __future__ import annotations
+
 from datetime import datetime, timedelta
+
+from ..constants import TZ
 
 
 class SchedulePlanner:
@@ -20,9 +24,9 @@ class SchedulePlanner:
         self.shifts = shifts
 
     def plan(self, staff_list: list, start_date: str, days: int = 7) -> list:
-        """生成排班计划，返回排班明细列表"""
+        """生成排班计划，返回排班明细列表。"""
         schedule = []
-        start_dt = datetime.strptime(start_date, "%Y-%m-%d")
+        start_dt = datetime.strptime(start_date, "%Y-%m-%d").replace(tzinfo=TZ)
 
         for day_offset in range(days):
             current_date = start_dt + timedelta(days=day_offset)
@@ -40,6 +44,7 @@ class SchedulePlanner:
                     "date": date_str,
                     "shift_type": shift_type,
                     "shift_id": shift["shift_id"],
+                    # 北京时间当日 00:00 的毫秒时间戳（显式时区，避免容器 UTC 偏移）
                     "work_date": int(current_date.timestamp() * 1000),
                     "is_rest": shift.get("is_rest", False),
                 })
@@ -47,7 +52,7 @@ class SchedulePlanner:
         return schedule
 
     def _decide_shift(self, staff: dict, weekday: int, day_offset: int) -> str:
-        """排班决策逻辑"""
+        """排班决策逻辑。"""
         title = staff.get("title", "")
 
         # 店长/经理：工作日全天班，周末休息

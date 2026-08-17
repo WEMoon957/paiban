@@ -1,118 +1,84 @@
 # -*- coding: utf-8 -*-
-"""考勤排班接口：写入排班到钉钉考勤系统（核心）"""
-import requests
+"""考勤排班接口：写入排班到钉钉考勤系统（核心），异步封装。"""
+from __future__ import annotations
+
 from datetime import datetime
+
+from ..constants import TZ
+from .client import DingTalkClient
 
 
 class AttendanceAPI:
-    """考勤排班，直接写入钉钉考勤系统，供后续工资核算"""
+    """考勤排班，直接写入钉钉考勤系统，供后续工资核算。"""
 
     BASE = "https://oapi.dingtalk.com/topapi"
 
-    def __init__(self, token_manager):
-        self.tm = token_manager
+    def __init__(self, client: DingTalkClient):
+        self.client = client
 
-    def get_groups(self) -> list:
-        """
-        获取所有考勤组详情（getsimplegroups）。
-        返回含 group_id、group_name、owner_user_id、manager_list、selected_class 的列表。
-        """
-        token = self.tm.get_token()
+    async def get_groups(self) -> list:
+        """获取所有考勤组详情（getsimplegroups，自动翻页）。"""
         url = f"{self.BASE}/attendance/getsimplegroups"
-
-        groups = []
+        groups: list = []
         offset = 0
         size = 10
         while True:
-            resp = requests.post(url, params={"access_token": token}, json={
-                "offset": offset,
-                "size": size,
-            }, timeout=10).json()
-
-            if resp.get("errcode") != 0:
-                raise RuntimeError(f"获取考勤组失败: {resp}")
-
-            result = resp.get("result", {})
+            data = await self.client.request(
+                "POST", url, json={"offset": offset, "size": size}
+            )
+            result = data.get("result", {})
             batch = result.get("groups", [])
             groups.extend(batch)
-
             if not result.get("has_more"):
                 break
             offset += size
-
         return groups
 
-    def get_shift_list(self, op_user_id: str) -> list:
-        """
-        获取企业所有班次（shift/list），返回 [{id, name}]。
-        单次最多 200 条，自动按 cursor 翻页。
-        """
-        token = self.tm.get_token()
+    async def get_shift_list(self, op_user_id: str) -> list:
+        """获取企业所有班次（shift/list，自动翻页），返回 [{id, name}]。"""
         url = f"{self.BASE}/attendance/shift/list"
-
-        shifts = []
+        shifts: list = []
         cursor = 0
         while True:
-            resp = requests.post(url, params={"access_token": token}, json={
-                "op_user_id": op_user_id,
-                "cursor": cursor,
-            }, timeout=10).json()
-
-            if resp.get("errcode") != 0:
-                raise RuntimeError(f"获取班次列表失败: {resp}")
-
-            result = resp.get("result", {})
+            data = await self.client.request(
+                "POST", url, json={"op_user_id": op_user_id, "cursor": cursor}
+            )
+            result = data.get("result", {})
             batch = result.get("result", [])
             shifts.extend(batch)
-
             if not result.get("has_more"):
                 break
             cursor = result.get("cursor", 0)
-
         return shifts
 
-    def write_schedule(self, group_id: int, op_user_id: str, schedules: list) -> list:
-        """
-        写入排班到考勤系统（核心接口）
-        接口: POST /topapi/attendance/group/schedule/async
+    async def write_schedule(self, group_id: int, op_user_id: str, schedules: list) -> list:
+        """写入排班到考勤系统（核心接口，自动分批，单批最多 200 条）。
 
         schedules 每项结构:
-            {
-                "userid": str,
-                "shift_id": int,        # 班次ID，休息传1，清空传-2
-                "work_date": int,       # 排班日期时间戳（毫秒）
-                "is_rest": bool,
-            }
-        单次最多 200 条，自动分批。
+            {"userid": str, "shift_id": int, "work_date": int(ms), "is_rest": bool}
         """
-        token = self.tm.get_token()
         url = f"{self.BASE}/attendance/group/schedule/async"
-
-        results = []
-        for i in range(0, len(schedules), 200):
-            batch = schedules[i:i + 200]
-            resp = requests.post(url, params={"access_token": token}, json={
-                "op_user_id": op_user_id,
-                "group_id": group_id,
-                "schedules": batch,
-            }, timeout=30).json()
-
-            if resp.get("errcode") != 0:
-                raise RuntimeError(
-                    f"写入排班失败(第{i // 200 + 1}批): "
-                    f"errcode={resp.get('errcode')}, errmsg={resp.get('errmsg')}"
-                )
-            results.append(resp)
-
+        results: list = []
+        batch_size = 200
+        for i in range(0, len(schedules), batch_size):
+            batch = schedules[i:i + batch_size]
+            data = await self.client.request(
+                "POST",
+                url,
+                json={"op_user_id": op_user_id, "group_id": group_id, "schedules": batch},
+                timeout=30.0,
+            )
+            results.append(data)
         return results
 
-    def clear_schedule(self, group_id: int, op_user_id: str, user_ids: list, date: str) -> list:
-        """清空指定日期排班（shift_id 传 -2）"""
-        timestamp = int(datetime.strptime(date, "%Y-%m-%d").timestamp() * 1000)
+    async def clear_schedule(self, group_id: int, op_user_id: str, user_ids: list, date: str) -> list:
+        """清空指定日期排班（shift_id 传 -2）。"""
+        dt = datetime.strptime(date, "%Y-%m-%d").replace(tzinfo=TZ)
+        timestamp = int(dt.timestamp() * 1000)
         schedules = [{
             "userid": uid,
             "shift_id": -2,
             "work_date": timestamp,
             "is_rest": False,
         } for uid in user_ids]
-        return self.write_schedule(group_id, op_user_id, schedules)
+        return await self.write_schedule(group_id, op_user_id, schedules)

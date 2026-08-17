@@ -5,9 +5,11 @@ Stream 模式下钉钉服务端主动建立长连接推送事件（已自动加�
 无需公网 IP、回调地址、token / aes_key 配置，仅需 AppKey/AppSecret，
 并在钉钉开放平台将该应用的事件订阅方式切换为 Stream 模式。
 """
-import asyncio
+from __future__ import annotations
+
 import logging
 import time
+from collections import OrderedDict
 
 import dingtalk_stream
 from dingtalk_stream import AckMessage, EventHandler, EventMessage
@@ -24,13 +26,13 @@ TRIGGER_EVENT_TYPES = (
 
 # 同一会议去重冷却时间（秒）：状态变更会连续推送多次，避免重复排班
 _DEDUP_WINDOW_SECONDS = 300
-_last_triggered: dict[str, float] = {}
+# 去重缓存上限，防止长期运行内存无界增长
+_MAX_DEDUP_ENTRIES = 10000
 
 
 def _extract_task_id(event: EventMessage) -> str:
     """从事件体中提取会议 ID（conferenceId），兼容不同事件字段命名。"""
     data = event.data or {}
-    # flash_minutes_open_event / meeting_status_change: data.openConfModel.conferenceId 或 data.conferenceId
     conf = data.get("openConfModel") or {}
     return (
         conf.get("conferenceId")
@@ -45,8 +47,21 @@ class SchedulingEventHandler(EventHandler):
 
     def __init__(self, trigger_cb):
         super().__init__()
-        # trigger_cb: async callable(task_id)，对应 server.run_scheduling
+        # trigger_cb: 同步回调，负责调度排班任务（如 scheduler.submit）
         self._trigger_cb = trigger_cb
+        self._last: "OrderedDict[str, float]" = OrderedDict()
+
+    def _is_duplicate(self, task_id: str, now: float) -> bool:
+        """判断是否重复事件，并维护有界去重缓存。"""
+        last = self._last.get(task_id)
+        if last is not None and now - last < _DEDUP_WINDOW_SECONDS:
+            return True
+        self._last[task_id] = now
+        self._last.move_to_end(task_id)
+        # 淘汰最旧条目，控制内存占用
+        while len(self._last) > _MAX_DEDUP_ENTRIES:
+            self._last.popitem(last=False)
+        return False
 
     async def process(self, event: EventMessage):
         event_type = event.headers.event_type or ""
@@ -56,13 +71,11 @@ class SchedulingEventHandler(EventHandler):
             task_id = _extract_task_id(event)
             if task_id:
                 now = time.monotonic()
-                last = _last_triggered.get(task_id, 0.0)
-                if now - last < _DEDUP_WINDOW_SECONDS:
+                if self._is_duplicate(task_id, now):
                     logger.info("事件去重跳过: type=%s task_id=%s", event_type, task_id)
                     return AckMessage.STATUS_OK, "OK"
-                _last_triggered[task_id] = now
                 logger.info("事件触发排班: type=%s task_id=%s", event_type, task_id)
-                asyncio.create_task(self._trigger_cb(task_id))
+                self._trigger_cb(task_id)
             else:
                 logger.warning("事件缺少 taskId，无法触发排班: %s", event.data)
         else:
